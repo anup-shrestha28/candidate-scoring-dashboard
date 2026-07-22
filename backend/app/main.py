@@ -7,6 +7,7 @@ from app.database import engine, Base, AsyncSessionLocal
 from app.models import User, Candidate, Score
 from app.auth import hash_password
 from app.routers import auth as auth_router
+from app.routers import candidates as candidates_router
 
 async def seed_initial_data():
     """Seed initial sample data (Default Admin, Default Reviewer, Sample Candidates) if DB is empty."""
@@ -111,6 +112,7 @@ app.add_middleware(
 
 # Include Routers
 app.include_router(auth_router.router)
+app.include_router(candidates_router.router)
 
 @app.get("/health", tags=["System"])
 async def health_check():

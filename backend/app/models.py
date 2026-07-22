@@ -35,11 +35,6 @@ class Candidate(Base):
     # Relationships
     scores: Mapped[List["Score"]] = relationship("Score", back_populates="candidate", cascade="all, delete-orphan")
 
-    __table_args__ = (
-        Index("ix_candidates_status", "status"),
-        Index("ix_candidates_role_applied", "role_applied"),
-    )
-
 
 class Score(Base):
     __tablename__ = "scores"
@@ -55,7 +50,3 @@ class Score(Base):
     # Relationships
     candidate: Mapped["Candidate"] = relationship("Candidate", back_populates="scores")
     reviewer: Mapped["User"] = relationship("User", back_populates="scores")
-
-    __table_args__ = (
-        Index("ix_scores_candidate_id", "candidate_id"),
-    )
