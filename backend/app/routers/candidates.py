@@ -33,8 +33,8 @@ def format_candidate_response(candidate: Candidate, current_user: User) -> Candi
     """
     is_admin = current_user.role == "admin"
 
-    # Filter scores based on role
-    all_scores = candidate.scores or []
+    # Safely access scores without triggering async lazy-loading greenlet errors
+    all_scores = candidate.__dict__.get("scores", []) or []
     if is_admin:
         visible_scores = all_scores
     else:

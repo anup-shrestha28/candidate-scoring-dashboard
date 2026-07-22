@@ -1,53 +1,56 @@
 # Candidate Scoring & Review Dashboard — TechKraft Inc.
 
-Internal candidate scoring and review dashboard for TechKraft's recruitment workflow built with **FastAPI**, **React + TypeScript (TSX)**, **SQLite**, **Docker Compose**, and **Pytest**.
+An internal candidate scoring and review dashboard for TechKraft's recruitment workflow built using **FastAPI**, **React + TypeScript (TSX)**, **SQLite**, **Docker Compose**, and **Pytest**.
 
 ---
 
-## 🛠️ Tech Stack Overview
+## 🛠️ Tech Stack & Architecture
 
-- **Backend**: FastAPI (Python 3.11), SQLAlchemy 2.0 (`aiosqlite`), Pydantic v2, PyJWT, Passlib (bcrypt)
-- **Database**: SQLite3 with indexes on `candidates.status`, `candidates.role_applied`, and `scores.candidate_id`
-- **Frontend**: React 18, TypeScript (TSX), Vite, Axios, Lucide-React
-- **Authentication**: JWT-based Authentication with Role-Based Access Control (`reviewer` vs `admin`)
-- **Containerization**: Docker Compose (`backend:8000`, `frontend:5173`)
+- **Backend Framework**: FastAPI (Python 3.11) with Pydantic v2 data validation and `PyJWT` authentication.
+- **Database Layer**: SQLite 3 with SQLAlchemy 2.0 (`aiosqlite` async driver).
+- **Required Indexes**: `ix_candidates_status` on `candidates.status`, `ix_candidates_role_applied` on `candidates.role_applied`, and `ix_scores_candidate_id` on `scores.candidate_id`.
+- **Frontend Framework**: React 18, TypeScript (`.tsx`), Vite (Dev server on port `5173`), Axios, Lucide-React.
+- **Containerization**: Docker Compose (`backend:8000`, `frontend:5173`).
 
 ---
 
 ## 🚀 Setup & Execution Instructions
 
 ### 1. Prerequisites
-- Docker & Docker Compose installed.
+- Docker and Docker Compose installed.
 
 ### 2. Running with Docker Compose
 ```bash
-# Clone repository
-git clone <your-repo-url>
+# Clone your repository
+git clone <your-repository-url>
 cd TechKrafts\ Assessment
 
-# Start services
+# Build and start services
 docker compose up --build
 ```
 
-- **Backend API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Frontend App**: [http://localhost:5173](http://localhost:5173)
+- **Frontend Dashboard**: [http://localhost:5173](http://localhost:5173)
+- **FastAPI Interactive Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Backend Health Check**: [http://localhost:8000/health](http://localhost:8000/health)
 
-### 3. Running Backend Tests Locally
+### 3. Running Backend Pytest Test Suite
 ```bash
+# Running tests inside Docker container
+docker run --rm -e PYTHONPATH=. techkraftsassessment-backend:latest pytest tests/ -v
+
+# Or running locally
 cd backend
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 pytest tests/ -v
 ```
 
 ---
 
-## 🔍 Debugging Signal: In-Memory Filtering Bug Analysis
+## 🔍 Debugging Signal Analysis
 
-### Identified Flaw in Provided Code
-The hypothetical service layer contained the following implementation:
+### Flawed Code Snippet Identified
 ```python
+# from a hypothetical service layer — what's wrong here?
 def search_candidates(status: str, keyword: str, page: int, page_size: int):
     all_candidates = db.execute("SELECT * FROM candidates").fetchall()
     filtered = [c for c in all_candidates if c["status"] == status]
@@ -56,19 +59,24 @@ def search_candidates(status: str, keyword: str, page: int, page_size: int):
     return filtered[offset : offset + page_size]
 ```
 
-### Why It Fails at Scale
-1. **Memory Exhaustion (RAM bloat)**: `SELECT * FROM candidates` loads the entire candidates table into application memory on every single search request. As candidate records grow (e.g. 100k+ candidates), this exhausts server RAM and causes out-of-memory crashes.
-2. **N+1 & I/O Overhead**: Unnecessary database IO transfer of unneeded rows across the network/IPC channel.
-3. **CPU-Intensive In-Python Loop**: Iterating over lists in Python for filtering and slicing bypasses optimized database indexing and B-tree lookups.
-4. **Pagination Flaws**: Offset slicing in Python after fetching all rows still forces full table reads, completely nullifying pagination benefits.
+### Analysis of the Bug & Impact at Scale
+1. **Memory Exhaustion (RAM Bloat)**: `db.execute("SELECT * FROM candidates").fetchall()` retrieves the **entire** candidates table into application memory on every query request. As candidate records grow to thousands of rows, server memory is rapidly exhausted, triggering Out-Of-Memory (OOM) process crashes.
+2. **I/O & Network Bottleneck**: Transferring unneeded rows across IPC/database network sockets creates severe latency and unnecessary disk I/O reads.
+3. **Bypassing DB B-Tree Indexes**: Filtering via in-Python list comprehensions (`[c for c in all_candidates if ...]`) bypasses optimized SQL indexes (`ix_candidates_status`, `ix_candidates_role_applied`).
+4. **Flawed Slicing Pagination**: Slicing the in-memory array (`filtered[offset : offset + page_size]`) after loading all records nullifies performance gains associated with pagination.
 
-### The Correct Database-Native Approach
-Filtering and pagination must be executed inside the SQL engine using `WHERE` filters, database indexes (`idx_candidates_status`, `idx_candidates_role`), and `LIMIT / OFFSET`:
-```sql
-SELECT * FROM candidates
-WHERE status = :status AND (name LIKE :keyword OR email LIKE :keyword)
-ORDER BY created_at DESC
-LIMIT :limit OFFSET :offset;
+### The Correct Database-Native SQL Approach
+Filtering and pagination must be executed inside the SQL engine using `WHERE` clauses, B-Tree indexes, and `LIMIT / OFFSET`:
+```python
+async def search_candidates(db: AsyncSession, status: str, keyword: str, page: int, page_size: int):
+    offset = (page - 1) * page_size
+    query = select(Candidate).where(
+        Candidate.status == status,
+        or_(Candidate.name.ilike(f"%{keyword}%"), Candidate.email.ilike(f"%{keyword}%"))
+    ).order_by(Candidate.created_at.desc()).offset(offset).limit(page_size)
+    
+    result = await db.execute(query)
+    return result.scalars().all()
 ```
 
 ---
@@ -76,60 +84,71 @@ LIMIT :limit OFFSET :offset;
 ## 📐 Architecture Decision Records (ADRs)
 
 ### ADR-1: Asynchronous FastAPI with SQLAlchemy 2.0 & `aiosqlite`
-- **Context**: Need high concurrency for candidate reviews, score submissions, mock AI LLM generation, and real-time SSE streaming.
-- **Decision**: Selected FastAPI with Python 3.11 async routes and SQLAlchemy 2.0 async ORM backed by `aiosqlite`.
-- **Trade-off**: Requires strict async/await patterns throughout service layers, but delivers superior throughput and non-blocking I/O during external mock API calls.
+- **Context**: Recruitment workflows require concurrent score submissions, mock AI LLM summary generation, and real-time SSE streaming.
+- **Decision**: Implemented FastAPI with Python 3.11 async routes and SQLAlchemy 2.0 ORM backed by `aiosqlite`.
+- **Trade-off**: Requires async/await discipline throughout service layers, but guarantees high throughput and non-blocking IO during external mock API latencies.
 
-### ADR-2: React + TypeScript (TSX) for Frontend Architecture
-- **Context**: Need strong runtime safety for user roles, candidate payload fields, score submissions, and API interactions.
-- **Decision**: Built frontend using React 18 with TypeScript (`.tsx`) and Vite on port `5173`.
-- **Trade-off**: Requires strict type interface maintenance (`types.ts`), but eliminates common undefined property runtime crashes.
+### ADR-2: React + TypeScript (TSX) Frontend Architecture
+- **Context**: Need runtime type safety for user roles, candidate payloads, score forms, and API responses.
+- **Decision**: Built the user interface using React 18 with TypeScript (`.tsx`) and Vite running on port `5173`.
+- **Trade-off**: Requires strict interface maintenance (`types.ts`), but completely eliminates undefined property runtime errors.
 
 ### ADR-3: Strict Server-Side Role Hardcoding on Registration
-- **Context**: Prevention of role spoofing during user self-registration.
-- **Decision**: Hardcoded `/auth/register` to assign `reviewer` role strictly on backend. Role parameter in request bodies is explicitly ignored.
-- **Trade-off**: Admin accounts cannot be self-registered via public API and must be seeded or assigned via elevated admin privilege.
+- **Context**: Prevention of role spoofing during self-registration.
+- **Decision**: Hardcoded `/auth/register` to assign `reviewer` role strictly on the backend. Client-provided `role` parameters are explicitly ignored.
+- **Trade-off**: Admin accounts cannot be self-registered via public API and must be seeded or assigned via elevated administrative privileges.
 
 ---
 
 ## 💡 Learning Reflection
 
-During this project, designing real-time Server-Sent Events (SSE) alongside JWT role-scoped queries highlighted the power of clean separation between service layers and API routes. Given more time, implementing database migrations (Alembic) and Redis caching for aggregate candidate scores across large candidate lists would further enhance scalability.
+During this project, designing real-time Server-Sent Events (SSE) alongside JWT role-scoped queries highlighted the importance of clean separation between service layers and API controllers. Given more time, implementing database migrations (Alembic) and Redis caching for aggregate candidate scores across large candidate lists would further enhance scalability.
 
 ---
 
-## 📡 Example API Commands (`curl`)
+## 📡 Example API Calls (`curl` Commands)
 
-### 1. Register User (Hardcoded as Reviewer)
+### 1. Register User (Role strictly hardcoded to `reviewer`)
 ```bash
 curl -X POST http://localhost:8000/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"email": "reviewer@techkraft.com", "password": "password123", "full_name": "Jane Reviewer"}'
+  -d '{"email": "john.reviewer@techkraft.com", "password": "password123", "full_name": "John Reviewer"}'
 ```
 
-### 2. Login & Obtain JWT Token
+### 2. Login & Obtain JWT Access Token
 ```bash
 curl -X POST http://localhost:8000/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "reviewer@techkraft.com", "password": "password123"}'
+  -d '{"email": "reviewer@techkraft.com", "password": "reviewer123"}'
 ```
 
 ### 3. List Candidates with Filtering & Pagination
 ```bash
 curl -X GET "http://localhost:8000/candidates?status=new&role_applied=Full-Stack%20Engineer&page=1&page_size=20" \
-  -H "Authorization: Bearer <TOKEN>"
+  -H "Authorization: Bearer <JWT_TOKEN>"
 ```
 
-### 4. Submit Score for a Candidate
+### 4. Submit Category Score for a Candidate
 ```bash
 curl -X POST http://localhost:8000/candidates/1/scores \
-  -H "Authorization: Bearer <TOKEN>" \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
   -H "Content-Type: application/json" \
-  -d '{"category": "Technical Skill", "score": 5, "note": "Strong Python knowledge"}'
+  -d '{"category": "Technical Skill", "score": 5, "note": "Excellent Python and FastAPI knowledge"}'
 ```
 
-### 5. Trigger Mock AI Summary Generation (2s async delay)
+### 5. Trigger Mock AI Summary Generation (Simulates 2s async delay)
 ```bash
 curl -X POST http://localhost:8000/candidates/1/summary \
-  -H "Authorization: Bearer <TOKEN>"
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
+
+### 6. Admin Soft-Delete Candidate (`status = "archived"`)
+```bash
+curl -X DELETE http://localhost:8000/candidates/5 \
+  -H "Authorization: Bearer <ADMIN_JWT_TOKEN>"
+```
+
+### 7. Stream Live Score Updates (SSE Stretch Goal)
+```bash
+curl -N -H "Accept: text/event-stream" http://localhost:8000/candidates/1/stream
 ```
