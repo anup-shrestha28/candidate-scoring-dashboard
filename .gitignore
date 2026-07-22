@@ -1,0 +1,32 @@
+# Python / FastAPI
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# SQLite Database
+*.db
+*.sqlite3
+
+# Node / React / Frontend
+node_modules/
+dist/
+build/
+.npm
+*.log
+npm-debug.log*
+
+# Environment & Secrets
+.env
+!.env.example
+
+# IDE & System
+.vscode/
+.idea/
+.DS_Store
+*.swp
