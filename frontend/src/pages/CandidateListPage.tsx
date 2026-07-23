@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { candidatesApi } from '../api/client';
 import { FilterParams, PaginatedCandidates } from '../types';
 import { CandidateCard } from '../components/CandidateCard';
-import { Search, Filter, RotateCcw, ChevronLeft, ChevronRight, Users, Loader2 } from 'lucide-react';
+import { AddCandidateModal } from '../components/AddCandidateModal';
+import { Search, Filter, RotateCcw, ChevronLeft, ChevronRight, Users, Loader2, UserPlus } from 'lucide-react';
 
 interface CandidateListPageProps {
   onSelectCandidate: (id: number) => void;
@@ -21,6 +22,7 @@ export const CandidateListPage: React.FC<CandidateListPageProps> = ({ onSelectCa
   const [data, setData] = useState<PaginatedCandidates | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
 
   const fetchCandidates = async () => {
     setIsLoading(true);
@@ -63,12 +65,17 @@ export const CandidateListPage: React.FC<CandidateListPageProps> = ({ onSelectCa
           <h2>Candidate Dashboard</h2>
           <p className="page-subtitle">Manage candidate assessments, reviews, and scoring workflows</p>
         </div>
-        {data && (
-          <div className="total-count-badge">
-            <Users size={16} />
-            <span>{data.total} Total Candidates</span>
-          </div>
-        )}
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <button className="btn-primary" onClick={() => setIsAddModalOpen(true)}>
+            <UserPlus size={16} /> Add Candidate
+          </button>
+          {data && (
+            <div className="total-count-badge">
+              <Users size={16} />
+              <span>{data.total} Total Candidates</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* FILTER CONTROLS BAR */}
@@ -200,6 +207,13 @@ export const CandidateListPage: React.FC<CandidateListPageProps> = ({ onSelectCa
           <button className="btn-secondary" onClick={handleReset}>Clear All Filters</button>
         </div>
       )}
+
+      {/* ADD CANDIDATE MODAL */}
+      <AddCandidateModal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        onCandidateCreated={fetchCandidates}
+      />
     </div>
   );
 };

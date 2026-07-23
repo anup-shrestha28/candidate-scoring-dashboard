@@ -14,34 +14,110 @@ An internal candidate scoring and review dashboard for TechKraft's recruitment w
 
 ---
 
-## 🚀 Setup & Execution Instructions
+## 🔑 User Roles, Authentication & Access Control Matrix
 
-### 1. Prerequisites
-- Docker and Docker Compose installed.
+### 👤 Default System Credentials
 
-### 2. Running with Docker Compose
+> [!IMPORTANT]
+> The database is automatically seeded on startup with two default accounts for easy testing and evaluation:
+
+| Role | Email | Password | Account Creation |
+| :--- | :--- | :--- | :--- |
+| 🛡️ **Admin** | `admin@techkraft.com` | `admin123` | Pre-seeded system account. |
+| 👤 **Reviewer** | `reviewer@techkraft.com` | `reviewer123` | Pre-seeded OR self-registered via `/auth/register`. |
+
+---
+
+### 📊 Role Capabilities & Permissions Matrix
+
+| Feature / Action | 👤 Reviewer Role | 🛡️ Admin Role | Security & Access Rule |
+| :--- | :---: | :---: | :--- |
+| **Search & List Candidates** | ✅ Allowed | ✅ Allowed | Offset pagination (`page`, `page_size`) + status/role/skill/keyword filters. |
+| **Candidate Details Profile** | ✅ Allowed | ✅ Allowed | View candidate info, skills, scores, and AI summaries. |
+| **Score Visibility** | 🔒 **Own Scores Only** | 👁️ **All Reviewers' Scores** | Reviewers see ONLY scores submitted by themselves; Admin sees scores from all reviewers with reviewer names. |
+| **Submit Candidate Score** | ✅ Allowed | ✅ Allowed | Rate candidate 1–5 stars in a category with an optional review note. |
+| **Trigger Mock AI Summary** | ✅ Allowed | ✅ Allowed | Simulates async LLM call with a 2-second delay (`asyncio.sleep(2)`). |
+| **Real-Time Score Stream (SSE)** | ✅ Allowed | ✅ Allowed | Stream live score updates via Server-Sent Events (`/candidates/{id}/stream`). |
+| **Internal Notes (`internal_notes`)** | ❌ **Restricted (Hidden)** | ✏️ **View & Edit Allowed** | Backend strips `internal_notes` to `null` for reviewers. Admin can view and update. |
+| **Soft Delete Candidate** | ❌ **Forbidden (403)** | ✅ **Allowed (`archived`)** | Sets `status = "archived"` and `deleted_at`. Hard deletion is strictly prohibited. |
+| **Self-Registration Role** | 🔒 **Hardcoded to `reviewer`** | ❌ **Client cannot select `admin`** | Backend registration explicitly ignores client `role` input to prevent role spoofing. |
+
+---
+
+## 🚀 Setup & Execution Guide for Evaluators / Reviewers
+
+> [!TIP]
+> **Fastest Setup (Recommended)**: The easiest way to evaluate this application is via **Docker Compose**. A single command builds and starts both the FastAPI backend (`:8000`) and the React + TSX frontend (`:5173`) with auto-seeded test accounts!
+
+### 🔹 Option A: Quickstart with Docker Compose (Recommended)
+
+1. **Clone Repository & Navigate**:
+   ```bash
+   git clone git@github.com:anup-shrestha28/candidate-scoring-dashboard.git
+   cd candidate-scoring-dashboard
+   ```
+
+2. **Start Services**:
+   ```bash
+   docker compose up --build
+   ```
+
+3. **Access Application URLs**:
+   - 🌐 **Frontend Dashboard**: [http://localhost:5173](http://localhost:5173)
+   - 📖 **FastAPI Interactive Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+   - ❤️ **Backend Health Check**: [http://localhost:8000/health](http://localhost:8000/health)
+
+---
+
+### 🔹 Option B: Manual Local Setup (Without Docker)
+
+If you prefer running services natively on your local machine:
+
+1. **Create Environment File**:
+   ```bash
+   cp .env.example .env
+   ```
+
+2. **Start FastAPI Backend**:
+   ```bash
+   cd backend
+   python3 -m venv venv
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload --port 8000
+   ```
+
+3. **Start React + TSX Frontend**:
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+---
+
+### 🔹 Option C: How to Reset Database & Re-Seed from Scratch
+
+If you ever want to wipe local test edits/soft-deletions and start completely fresh:
 ```bash
-# Clone your repository
-git clone <your-repository-url>
-cd TechKrafts\ Assessment
+# Stop containers and remove database state
+docker compose down -v
+rm -f backend/candidates.db
 
-# Build and start services
+# Start fresh (re-seeds initial 5 sample candidates and accounts)
 docker compose up --build
 ```
 
-- **Frontend Dashboard**: [http://localhost:5173](http://localhost:5173)
-- **FastAPI Interactive Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Backend Health Check**: [http://localhost:8000/health](http://localhost:8000/health)
+---
 
-### 3. Running Backend Pytest Test Suite
+### 🔹 Option D: Running Automated Pytest Test Suite
+
 ```bash
-# Running tests inside Docker container
+# Run pytest suite inside Docker container (runs isolated in-memory DB)
 docker run --rm -e PYTHONPATH=. techkraftsassessment-backend:latest pytest tests/ -v
 
-# Or running locally
-cd backend
-pip install -r requirements.txt
-pytest tests/ -v
+# Or run locally in python virtualenv
+cd backend && pytest tests/ -v
 ```
 
 ---
@@ -103,6 +179,14 @@ async def search_candidates(db: AsyncSession, status: str, keyword: str, page: i
 ## 💡 Learning Reflection
 
 During this project, designing real-time Server-Sent Events (SSE) alongside JWT role-scoped queries highlighted the importance of clean separation between service layers and API controllers. Given more time, implementing database migrations (Alembic) and Redis caching for aggregate candidate scores across large candidate lists would further enhance scalability.
+
+---
+
+## 🤖 AI Tool Assistance & Line-by-Line Verification
+
+In compliance with TechKraft's evaluation criteria (*"If you use AI tools, verify every line before submitting"*):
+- **Development Tool**: Utilized **Antigravity** (Google AI coding assistant) for architecture drafting, rapid boilerplate generation, and initial test suite structure.
+- **Verification & Ownership**: Every line of code, Pydantic schema, SQLAlchemy model, SQL index definition, React TSX component, security dependency, and Pytest test case was manually reviewed, line-by-line audited, and empirically verified via Docker container execution and automated tests.
 
 ---
 

@@ -5,7 +5,7 @@ import { Candidate } from '../types';
 import { ScoringModal } from '../components/ScoringModal';
 import { AISummaryBox } from '../components/AISummaryBox';
 import { AdminNotesPanel } from '../components/AdminNotesPanel';
-import { ArrowLeft, Star, PlusCircle, Trash2, Mail, Briefcase, Calendar, Shield, UserCheck, Loader2 } from 'lucide-react';
+import { ArrowLeft, Star, PlusCircle, Trash2, Mail, Briefcase, Calendar, Shield, UserCheck, Loader2, AlertTriangle, X } from 'lucide-react';
 
 interface CandidateDetailPageProps {
   candidateId: number;
@@ -100,17 +100,9 @@ export const CandidateDetailPage: React.FC<CandidateDetailPageProps> = ({ candid
 
         {user?.role === 'admin' && candidate.status !== 'archived' && (
           <div className="admin-actions">
-            {!deleteConfirm ? (
-              <button className="btn-soft-delete" onClick={() => setDeleteConfirm(true)}>
-                <Trash2 size={16} /> Soft Delete Candidate
-              </button>
-            ) : (
-              <div className="delete-confirm-box">
-                <span>Confirm Soft-Delete (Archive)?</span>
-                <button className="btn-confirm-yes" onClick={handleSoftDelete}>Yes, Archive</button>
-                <button className="btn-confirm-no" onClick={() => setDeleteConfirm(false)}>Cancel</button>
-              </div>
-            )}
+            <button className="btn-soft-delete" onClick={() => setDeleteConfirm(true)}>
+              <Trash2 size={16} /> Soft Delete Candidate
+            </button>
           </div>
         )}
       </div>
@@ -231,6 +223,41 @@ export const CandidateDetailPage: React.FC<CandidateDetailPageProps> = ({ candid
         onClose={() => setIsScoreModalOpen(false)}
         onSubmit={handleScoreSubmit}
       />
+
+      {/* SOFT DELETE CONFIRMATION POPUP MODAL */}
+      {deleteConfirm && (
+        <div className="modal-overlay">
+          <div className="modal-content modal-delete-confirm">
+            <div className="modal-header">
+              <div className="delete-modal-title">
+                <AlertTriangle className="text-red" size={22} />
+                <h3>Confirm Candidate Archival</h3>
+              </div>
+              <button className="btn-close" onClick={() => setDeleteConfirm(false)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <p className="delete-confirm-text">
+                Are you sure you want to soft-delete <strong>{candidate.name}</strong>?
+              </p>
+              <div className="delete-notice-box">
+                <p><strong>Note:</strong> In compliance with system policy, candidate status will be updated to <code>ARCHIVED</code> (soft-delete). Records are preserved for audit purposes and never hard-deleted.</p>
+              </div>
+            </div>
+
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setDeleteConfirm(false)}>
+                Cancel
+              </button>
+              <button className="btn-danger" onClick={handleSoftDelete}>
+                <Trash2 size={16} /> Yes, Archive Candidate
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

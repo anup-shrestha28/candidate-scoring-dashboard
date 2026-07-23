@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Award, LogIn, UserPlus, Shield, UserCheck, AlertCircle } from 'lucide-react';
+import { Award, LogIn, UserPlus, UserCheck, AlertCircle } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const { login, register } = useAuth();
@@ -23,18 +23,6 @@ export const LoginPage: React.FC = () => {
       }
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Authentication failed. Please check credentials.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDemoLogin = async (demoEmail: string, demoPass: string) => {
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      await login(demoEmail, demoPass);
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Demo login failed');
     } finally {
       setIsSubmitting(false);
     }
